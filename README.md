@@ -104,4 +104,12 @@ ocn_pochta.ocmod/
   catalog/language/{ru-ru,en-gb}/shipping/pochta.php
 ```
 
-Архив для «Расширения → Установщик»: содержимое `ocn_pochta.ocmod/` в zip с именем `ocn_pochta.ocmod.zip`.
+## Сборка
+
+Архив для «Расширения → Установщик» появляется рядом с пакетом: `dist/ocn_pochta.ocmod.zip`. В корне архива `install.json`, без обёртки `upload/`. Сборщику нужен только каталог `ocn/pochta`.
+
+```text
+php ocn/pochta/build.php
+```
+
+Сборщик проверяет код пакета, номер по SemVer и блок `compatibility` в `install.json`, отсутствие ссылок на файлы темы и других пакетов и обязательные файлы архива. Их список — в `build.php`: новый файл пакета добавляйте и туда.
