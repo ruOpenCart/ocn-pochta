@@ -59,3 +59,4 @@ $_['error_weight']         = 'The weight is a whole number of grams above zero!'
 $_['error_length']         = 'The length is a whole number of centimetres above zero!';
 $_['error_width']          = 'The width is a whole number of centimetres above zero!';
 $_['error_height']         = 'The height is a whole number of centimetres above zero!';
+$_['tab_version'] = 'Version';

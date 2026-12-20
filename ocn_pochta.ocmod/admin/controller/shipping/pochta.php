@@ -9,13 +9,28 @@ namespace Opencart\Admin\Controller\Extension\OcnPochta\Shipping;
  * @package Opencart\Admin\Controller\Extension\OcnPochta\Shipping
  */
 class Pochta extends \Opencart\System\Engine\Controller {
+	private const ROUTE = 'extension/ocn_pochta/shipping/pochta';
+	private const HISTORY_KIND = 'pochta';
+	private const HISTORY_SOURCE = [
+		'type' => 'setting',
+		'group' => 'shipping_pochta',
+		'stores' => false,
+		'ignore' => []
+	];
+
 	/**
 	 * Index
 	 *
 	 * @return void
 	 */
 	public function index(): void {
-		$this->load->language('extension/ocn_pochta/shipping/pochta');
+		$this->load->language(self::ROUTE);
+		$this->load->language('extension/ocn_pochta/kit/settings_history');
+
+		if ($this->user->hasPermission('modify', self::ROUTE)) {
+			$this->load->model('extension/ocn_pochta/kit/setup');
+			$this->model_extension_ocn_pochta_kit_setup->ensure();
+		}
 
 		$this->document->setTitle($this->language->get('heading_title'));
 
@@ -65,6 +80,13 @@ class Pochta extends \Opencart\System\Engine\Controller {
 		$this->load->model('localisation/geo_zone');
 
 		$data['geo_zones'] = $this->model_localisation_geo_zone->getGeoZones();
+
+		$this->load->model('extension/ocn_pochta/kit/version');
+		$data['version_panel'] = $this->model_extension_ocn_pochta_kit_version->panel(self::ROUTE);
+		$data['settings_history_url'] = $this->url->link(self::ROUTE . '.settingsHistory', $token);
+		$view = DIR_EXTENSION . 'ocn_pochta/admin/view/';
+		$data['settings_history_revision'] = filemtime($view . 'javascript/kit/settings-history.js');
+		$this->document->addStyle('../extension/ocn_pochta/admin/view/stylesheet/kit/settings-history.css?v=' . filemtime($view . 'stylesheet/kit/settings-history.css'));
 
 		$data['header'] = $this->load->controller('common/header');
 		$data['column_left'] = $this->load->controller('common/column_left');
@@ -147,8 +169,11 @@ class Pochta extends \Opencart\System\Engine\Controller {
 		if (!isset($json['error'])) {
 			$this->load->model('setting/setting');
 
+			$this->load->model('extension/ocn_pochta/kit/settings_history');
+			$before = $this->model_extension_ocn_pochta_kit_settings_history->read(self::HISTORY_KIND, 0, self::HISTORY_SOURCE);
 			$this->model_setting_setting->editSetting('shipping_pochta', $setting);
 
+			$this->model_extension_ocn_pochta_kit_settings_history->record(self::HISTORY_KIND, 0, $before, self::HISTORY_SOURCE);
 			$json['success'] = $this->language->get('text_success') . ($warning !== '' ? ' ' . $warning : '');
 		}
 
@@ -166,6 +191,8 @@ class Pochta extends \Opencart\System\Engine\Controller {
 			return;
 		}
 
+		$this->load->model('extension/ocn_pochta/kit/setup');
+		$this->model_extension_ocn_pochta_kit_setup->install();
 		$this->load->model('setting/setting');
 
 		$this->model_setting_setting->editSetting('shipping_pochta', $this->getPackageConfig()['ocn_pochta_settings']);
@@ -182,5 +209,22 @@ class Pochta extends \Opencart\System\Engine\Controller {
 		require DIR_EXTENSION . 'ocn_pochta/system/config/pochta.php';
 
 		return $_;
+	}
+
+	public function uninstall(): void {
+		if ($this->user->hasPermission('modify', 'extension/shipping')) {
+			$this->load->model('extension/ocn_pochta/kit/setup');
+			$this->model_extension_ocn_pochta_kit_setup->uninstall();
+		}
+	}
+
+	public function settingsHistory(): void {
+		$this->load->model('extension/ocn_pochta/kit/settings_history');
+		$this->model_extension_ocn_pochta_kit_settings_history->handle(self::HISTORY_KIND, self::HISTORY_SOURCE);
+	}
+
+	public function release(): void {
+		$this->load->model('extension/ocn_pochta/kit/version');
+		$this->model_extension_ocn_pochta_kit_version->endpoint(self::ROUTE);
 	}
 }
