@@ -110,7 +110,7 @@ class Tariff {
 		$status = (int)curl_getinfo($curl, CURLINFO_HTTP_CODE);
 		$error = curl_error($curl);
 
-		curl_close($curl);
+		unset($curl);
 
 		if ($response === false || $status == 0) {
 			$this->setError('connection', $error !== '' ? $error : 'No answer');
@@ -120,13 +120,13 @@ class Tariff {
 
 		$answer = json_decode((string)$response, true);
 
-		if (!is_array($answer)) {
+		if (!is_array($answer) || $status >= 500) {
 			$this->setError('connection', 'HTTP ' . $status);
 
 			return null;
 		}
 
-		if (!isset($answer['paynds'])) {
+		if ($status !== 200 || !is_numeric($answer['paynds'] ?? null) || !is_finite((float)$answer['paynds']) || $answer['paynds'] <= 0) {
 			$messages = [];
 
 			foreach ((array)($answer['errors'] ?? []) as $item) {
