@@ -3,10 +3,12 @@ namespace Opencart\Admin\Model\Extension\OcnPochta\Kit;
 
 use Opencart\System\Library\Extension\OcnPochta\Kit\Package;
 use Opencart\System\Library\Extension\OcnPochta\Kit\Release;
+use Opencart\System\Library\Extension\OcnPochta\Kit\Risk;
 use Opencart\System\Library\Extension\OcnPochta\Kit\Version as SemVer;
 
 require_once DIR_EXTENSION . 'ocn_pochta/system/library/kit/package.php';
 require_once DIR_EXTENSION . 'ocn_pochta/system/library/kit/release.php';
+require_once DIR_EXTENSION . 'ocn_pochta/system/library/kit/risk.php';
 
 /**
  * "Version" tab of a package editor: product version, compatibility, GitHub releases and in-place update.
@@ -72,6 +74,10 @@ class Version extends \Opencart\System\Engine\Model {
 	}
 
 	private function result(string $route, bool $install): array {
+		if ($install && !Risk::acknowledged($this->request)) {
+			return ['error' => $this->language->get('ocn_pochta_version_error_risk')];
+		}
+
 		$package = Package::current();
 		$config = $package->release();
 

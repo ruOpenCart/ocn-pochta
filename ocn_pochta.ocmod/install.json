@@ -2,8 +2,8 @@
   "name": "OCN: Почта России",
   "description": "Доставка Почтой России для OpenCart 4: посылка, посылка 1 класса, EMS и посылка онлайн по публичному тарификатору Почты без ключа, с объявленной ценностью, весом и размером по корзине, наценкой и бесплатной доставкой от суммы.",
   "code": "ocn_pochta",
-  "version": "1.0.1-beta.1",
-  "ocn_schema": {"format": 1, "from": ["1.0.0"], "tables": []},
+  "version": "1.0.1-beta.2",
+  "ocn_schema": {"format": 1, "from": ["1.0.0", "1.0.1-beta.1"], "tables": []},
   "compatibility": {
     "opencart_min": "4.1.0.4",
     "opencart_tested": [
@@ -14,6 +14,10 @@
   "author": "OCN",
   "link": "https://github.com/ruOpenCart/ocn-pochta",
   "ocn": {
+    "notice": {
+      "ru-ru": "Ошибки в тарифах Почты России могут изменить стоимость заказа.",
+      "en-gb": "Incorrect Russian Post rates may change order totals."
+    },
     "release": {
       "repository": "ruOpenCart/ocn-pochta",
       "asset": "ocn_pochta.ocmod.zip"
