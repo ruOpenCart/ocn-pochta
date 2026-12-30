@@ -132,4 +132,100 @@ class Otpravka {
 		return is_string($index) && preg_match('/^[1-9][0-9]{5}$/D', $index)
 			&& $point === $this->office($this->request('GET', '/postoffice/1.0/' . $index));
 	}
+
+	public function address(array $order): array {
+		$raw = implode(', ', array_filter(array_map(static fn(string $key): string =>
+			trim(html_entity_decode($order['shipping_' . $key] ?? '', ENT_QUOTES, 'UTF-8')),
+			['postcode', 'zone', 'city', 'address_1', 'address_2'])));
+		$rows = $this->request('POST', '/1.0/clean/address', [['id' => '1', 'original-address' => $raw]]);
+		$row = $rows[0] ?? [];
+
+		if (count($rows) !== 1 || ($row['quality-code'] ?? '') !== 'GOOD'
+			|| !in_array($row['validation-code'] ?? '', ['VALIDATED', 'CONFIRMED_MANUALLY', 'OVERRIDDEN'], true)
+			|| ($row['index'] ?? '') !== trim($order['shipping_postcode'])
+			|| ($row['address-type'] ?? '') !== 'DEFAULT' || empty($row['region']) || empty($row['place'])
+			|| empty($row['street']) || empty($row['house'])) {
+			throw new \RuntimeException('address');
+		}
+
+		$address = ['address-type-to' => 'DEFAULT', 'index-to' => (int)$row['index']];
+
+		foreach (['region', 'area', 'place', 'location', 'street', 'house', 'corpus', 'building', 'room', 'letter', 'slash', 'vladenie', 'office'] as $part) {
+			if (!empty($row[$part])) {
+				$address[$part . '-to'] = $row[$part];
+			}
+		}
+
+		return $address;
+	}
+
+	public function register(array $data): int {
+		$result = $this->request('PUT', '/2.0/user/backlog', [$data]);
+		$row = $result['orders'][0] ?? [];
+
+		if (!empty($result['errors']) || count($result['orders'] ?? []) !== 1
+			|| ($row['order-num'] ?? '') !== $data['order-num'] || !is_int($row['result-id'] ?? null) || $row['result-id'] <= 0) {
+			throw new \RuntimeException('registration');
+		}
+
+		return $row['result-id'];
+	}
+
+	public function lookup(string $number, int $id): array {
+		if (!$id) {
+			$rows = $this->request('GET', '/1.0/backlog/search?query=' . rawurlencode($number));
+			$matches = array_filter($rows, static fn($row): bool => ($row['order-num'] ?? '') === $number);
+
+			if (count($matches) !== 1) {
+				throw new \RuntimeException('unknown');
+			}
+
+			$id = (int)(reset($matches)['id'] ?? 0);
+		}
+
+		if ($id <= 0) {
+			throw new \RuntimeException('unknown');
+		}
+
+		$batch = false;
+
+		try {
+			$row = $this->request('GET', '/1.0/backlog/' . $id);
+		} catch (\RuntimeException $e) {
+			$row = [];
+		}
+
+		if (!$row || !isset($row['id'])) {
+			$row = $this->request('GET', '/1.0/shipment/' . $id);
+			$batch = true;
+		}
+
+		if (($row['order-num'] ?? '') !== $number || ($row['id'] ?? 0) !== $id) {
+			throw new \RuntimeException('mismatch');
+		}
+
+		$barcode = (string)($row['barcode'] ?? '');
+		$status = trim(($row['last-oper-type'] ?? '') . ' ' . ($row['last-oper-attr'] ?? '') . ' ' . ($row['last-oper-date'] ?? ''));
+
+		if (!preg_match('/^[A-Z0-9]{0,32}$/D', $barcode) || !preg_match('/^[A-Za-z0-9._ +:-]{0,191}$/D', $status)) {
+			throw new \RuntimeException('malformed');
+		}
+
+		return ['remote_id' => $id, 'state' => !empty($row['is-deleted']) ? 'cancelled' : ($batch ? 'batch' : 'backlog'),
+			'barcode' => $barcode, 'operation' => $status];
+	}
+
+	public function label(int $id, bool $batch): string {
+		$path = $batch ? '/1.0/forms/' . $id . '/forms' : '/1.0/forms/backlog/' . $id . '/forms?sending-date=' . date('Y-m-d');
+
+		return $this->request('GET', $path, null, true);
+	}
+
+	public function cancel(int $id): void {
+		$result = $this->request('DELETE', '/1.0/backlog', [$id]);
+
+		if (!empty($result['errors']) || ($result['result-ids'] ?? []) !== [$id]) {
+			throw new \RuntimeException('cancel');
+		}
+	}
 }

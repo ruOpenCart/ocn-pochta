@@ -86,6 +86,8 @@ $entries = writeZip($stagingDir, $zipPath);
 $requiredFiles = [
 	'install.json',
 	'admin/controller/shipping/pochta.php',
+	'admin/model/shipping/shipment.php',
+	'admin/view/javascript/shipment.js',
 	'admin/language/en-gb/shipping/pochta.php',
 	'admin/language/ru-ru/shipping/pochta.php',
 	'admin/view/template/shipping/pochta.twig',

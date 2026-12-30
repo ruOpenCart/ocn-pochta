@@ -184,6 +184,22 @@
             <div id="tab-version" class="tab-pane">{{ version_panel }}</div>
           </div>
         </form>
+        <form id="form-pochta-shipment" action="{{ shipment_url }}" method="post" class="border-top mt-4 pt-3" data-error="{{ error_shipment|escape('html_attr') }}">
+          <fieldset>
+            <legend>{{ text_shipments }}</legend>
+            <p>{{ text_shipment_help }}</p>
+            <label class="form-label" for="pochta-order">{{ entry_order_id }}</label>
+            <input class="form-control mb-2" style="max-width: 14rem;" type="text" inputmode="numeric" pattern="[1-9][0-9]{0,9}" name="order_id" id="pochta-order" required/>
+            <div class="d-flex flex-wrap gap-2">
+              <button class="btn btn-primary" type="submit" value="create" data-confirm="{{ confirm_registration|escape('html_attr') }}">{{ button_register }}</button>
+              <button class="btn btn-light" type="submit" value="refresh">{{ button_track }}</button>
+              <button class="btn btn-light" type="submit" value="label">{{ button_pdf }}</button>
+              <button class="btn btn-outline-danger" type="submit" value="cancel" data-confirm="{{ confirm_cancellation|escape('html_attr') }}">{{ button_cancel_shipment }}</button>
+            </div>
+          </fieldset>
+          <output class="d-block mt-2 text-break" aria-live="polite"></output>
+        </form>
+        <script src="../extension/ocn_pochta/admin/view/javascript/shipment.js" defer></script>
       </div>
     </div>
   </div>

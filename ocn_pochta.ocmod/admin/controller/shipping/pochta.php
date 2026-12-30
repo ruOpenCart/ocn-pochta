@@ -54,6 +54,7 @@ class Pochta extends \Opencart\System\Engine\Controller {
 		];
 
 		$data['save'] = $this->url->link('extension/ocn_pochta/shipping/pochta.save', $token);
+		$data['shipment_url'] = $this->url->link(self::ROUTE . '.shipment', $token);
 		$data['back'] = $this->url->link('marketplace/extension', $token . '&type=shipping');
 
 		$config = $this->getPackageConfig();
@@ -194,6 +195,8 @@ class Pochta extends \Opencart\System\Engine\Controller {
 
 		$this->load->model('extension/ocn_pochta/kit/setup');
 		$this->model_extension_ocn_pochta_kit_setup->install();
+		$this->load->model('extension/ocn_pochta/shipping/shipment');
+		$this->model_extension_ocn_pochta_shipping_shipment->ensure();
 		$this->load->model('setting/setting');
 
 		$this->model_setting_setting->editSetting('shipping_pochta', $this->getPackageConfig()['ocn_pochta_settings']);
@@ -217,6 +220,50 @@ class Pochta extends \Opencart\System\Engine\Controller {
 			$this->load->model('extension/ocn_pochta/kit/setup');
 			$this->model_extension_ocn_pochta_kit_setup->uninstall();
 		}
+	}
+
+	public function shipment(): void {
+		$this->load->language(self::ROUTE);
+		$this->response->addHeader('Cache-Control: private, no-store');
+		$post = $this->request->post;
+		$action = $post['action'] ?? '';
+		$id = $post['order_id'] ?? '';
+		$message = $this->language->get('error_permission');
+
+		if (($this->request->server['REQUEST_METHOD'] ?? '') === 'POST' && !empty($this->session->data['user_token'])
+			&& ($this->request->get['user_token'] ?? null) === $this->session->data['user_token']
+			&& $this->user->hasPermission('access', self::ROUTE) && $this->user->hasPermission('modify', self::ROUTE)
+			&& $this->user->hasPermission('access', 'sale/order') && $this->user->hasPermission('modify', 'sale/order')
+			&& is_string($id) && preg_match('/^[1-9][0-9]{0,9}$/D', $id) && (int)$id <= 2147483647
+			&& in_array($action, ['create', 'refresh', 'label', 'cancel'], true)
+			&& (!in_array($action, ['create', 'cancel'], true) || ($post['confirmed'] ?? '') === '1')) {
+			try {
+				$this->load->model('sale/order');
+				$order = $this->model_sale_order->getOrder((int)$id);
+
+				if (!$order) {
+					throw new \RuntimeException('order');
+				}
+
+				$this->load->model('extension/ocn_pochta/shipping/shipment');
+				$result = $this->model_extension_ocn_pochta_shipping_shipment->run(new \Opencart\System\Library\Extension\OcnPochta\Otpravka(), $order, $action);
+
+				if (is_string($result)) {
+					$this->response->addHeader('Content-Type: application/pdf');
+					$this->response->addHeader('Content-Disposition: attachment; filename="pochta-' . $id . '.pdf"');
+					$this->response->setOutput($result);
+
+					return;
+				}
+
+				$message = trim($this->language->get('text_' . $result['state']) . ' ' . $result['barcode'] . ' ' . $result['operation']);
+			} catch (\Throwable $e) {
+				$message = $this->language->get('error_shipment');
+			}
+		}
+
+		$this->response->addHeader('Content-Type: application/json');
+		$this->response->setOutput(json_encode(['message' => $message]));
 	}
 
 	public function settingsHistory(): void {
