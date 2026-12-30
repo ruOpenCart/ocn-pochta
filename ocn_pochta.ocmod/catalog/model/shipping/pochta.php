@@ -41,10 +41,10 @@ class Pochta extends \Opencart\System\Engine\Model {
 			'error'      => false
 		];
 
-		$to = preg_replace('/\D/', '', html_entity_decode((string)($address['postcode'] ?? ''), ENT_QUOTES, 'UTF-8'));
+		$to = trim(html_entity_decode((string)($address['postcode'] ?? ''), ENT_QUOTES, 'UTF-8'));
 
 		// Without the postal code there is nothing to calculate: the buyer is asked for it.
-		if (strlen($to) != 6) {
+		if (!preg_match('/^[1-9][0-9]{5}$/D', $to)) {
 			$method['error'] = $this->language->get('error_postcode');
 
 			return $method;
@@ -55,8 +55,24 @@ class Pochta extends \Opencart\System\Engine\Model {
 		$tariff = new \Opencart\System\Library\Extension\OcnPochta\Tariff($this->cache);
 
 		$from = (string)$this->config->get('shipping_pochta_from');
+		if (!preg_match('/^[1-9][0-9]{5}$/D', $from)) {
+			return [];
+		}
+
+		foreach (array_unique(['RUB', $this->config->get('config_currency'), $this->session->data['currency']]) as $code) {
+			if (!$this->currency->has($code) || !is_finite($rate = $this->currency->getValue($code)) || $rate <= 0) {
+				$this->log->write('Russian Post: missing or invalid exchange rate');
+
+				return [];
+			}
+		}
+
 		$package = $this->getPackage();
 		$declared = $this->config->get('shipping_pochta_declared') ? $this->getDeclared() : 0;
+		if ($declared === null) {
+			return [];
+		}
+
 		$tax_class_id = (int)$this->config->get('shipping_pochta_tax_class_id');
 
 		foreach ($kinds as $kind => $objects) {
@@ -73,7 +89,7 @@ class Pochta extends \Opencart\System\Engine\Model {
 				// postal code) is left out. No answer goes to the log, and the other kinds are not
 				// asked: the buyer would wait for each of them.
 				if ($tariff->getErrorCode() == 'connection') {
-					$this->log->write('Russian Post: ' . $object . ' ' . $from . '-' . $to . ': ' . $tariff->getError());
+					$this->log->write('Russian Post: tariff service unavailable');
 
 					break;
 				}
@@ -90,6 +106,10 @@ class Pochta extends \Opencart\System\Engine\Model {
 			}
 
 			$cost = $this->getCost($result['price']);
+
+			if ($cost === null) {
+				continue;
+			}
 
 			$method['quote'][$kind] = [
 				'code'         => 'pochta.' . $kind,
@@ -172,18 +192,20 @@ class Pochta extends \Opencart\System\Engine\Model {
 	/**
 	 * Declared value: the subtotal of the cart in kopecks.
 	 *
-	 * @return int
+	 * @return ?int
 	 */
-	private function getDeclared(): int {
+	private function getDeclared(): ?int {
 		$total = $this->cart->getSubTotal();
 
 		$currency = (string)$this->config->get('config_currency');
 
-		if ($currency != 'RUB' && $this->currency->has('RUB')) {
+		if ($currency != 'RUB') {
 			$total = $this->currency->convert($total, $currency, 'RUB');
 		}
 
-		return (int)round($total * 100);
+		$kopecks = round($total * 100);
+
+		return is_finite($kopecks) && $kopecks < PHP_INT_MAX && ($kopecks > 0 || $this->cart->getSubTotal() == 0) ? (int)$kopecks : null;
 	}
 
 	/**
@@ -192,9 +214,9 @@ class Pochta extends \Opencart\System\Engine\Model {
 	 *
 	 * @param float $sum
 	 *
-	 * @return float
+	 * @return ?float
 	 */
-	private function getCost(float $sum): float {
+	private function getCost(float $sum): ?float {
 		$free = (float)$this->config->get('shipping_pochta_free_total');
 
 		if ($free > 0 && $this->cart->getSubTotal() >= $free) {
@@ -205,11 +227,11 @@ class Pochta extends \Opencart\System\Engine\Model {
 
 		$currency = (string)$this->config->get('config_currency');
 
-		if ($currency != 'RUB' && $this->currency->has('RUB')) {
+		if ($currency != 'RUB') {
 			$sum = $this->currency->convert($sum, 'RUB', $currency);
 		}
 
-		return max(0.0, (float)$sum);
+		return is_finite($sum) && $sum > 0 ? $sum : null;
 	}
 
 	/**
@@ -236,7 +258,7 @@ class Pochta extends \Opencart\System\Engine\Model {
 	private function getPackageConfig(): array {
 		$_ = [];
 
-		require DIR_EXTENSION . 'ocn_pochta/system/config/pochta.php';
+		require dirname(__DIR__, 3) . '/system/config/pochta.php';
 
 		return $_;
 	}

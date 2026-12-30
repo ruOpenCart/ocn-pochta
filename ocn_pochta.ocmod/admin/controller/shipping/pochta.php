@@ -147,7 +147,7 @@ class Pochta extends \Opencart\System\Engine\Controller {
 				$value = '0';
 			}
 
-			if (!is_numeric($value) || ($key == 'free_total' && (float)$value < 0)) {
+			if (!is_numeric($value) || !is_finite((float)$value) || ($key == 'free_total' && (float)$value < 0)) {
 				$json['error'][$key] = $this->language->get('error_number');
 			}
 
