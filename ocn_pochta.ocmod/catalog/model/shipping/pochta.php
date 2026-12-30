@@ -17,7 +17,7 @@ class Pochta extends \Opencart\System\Engine\Model {
 	 *
 	 * @return array<string, mixed>
 	 */
-	public function getQuote(array $address): array {
+	public function getQuote(array $address, ?string $selection = null): array {
 		$this->load->language('extension/ocn_pochta/shipping/pochta');
 
 		// Russian Post inside Russia only.
@@ -75,11 +75,11 @@ class Pochta extends \Opencart\System\Engine\Model {
 
 		$tax_class_id = (int)$this->config->get('shipping_pochta_tax_class_id');
 
-		foreach ($this->destinations($kinds, $to) as [$kind, $objects, $destination, $point]) {
+		foreach ($this->destinations($kinds, $to, $selection) as [$kind, $objects, $destination, $point]) {
 
 			$object = $declared > 0 ? $objects['declared'] : $objects['plain'];
 
-			$result = $tariff->calculate($object, $from, $destination, $package['weight'], [$package['length'], $package['width'], $package['height']], $declared > 0 ? $declared : 0);
+			$result = $tariff->calculate($object, $from, $destination, $package['weight'], [$package['length'], $package['width'], $package['height']], $declared, $selection !== null);
 
 			if ($result === null) {
 				// A kind the calculator refuses for this parcel (too heavy, no such delivery to the
@@ -122,14 +122,14 @@ class Pochta extends \Opencart\System\Engine\Model {
 	}
 
 	// Resolve extra offices only after ordinary quotes, so directory failures never hide them.
-	private function destinations(array $kinds, string $to): \Generator {
+	private function destinations(array $kinds, string $to, ?string $selection): \Generator {
 		foreach ($kinds as $kind => $objects) {
-			if ($this->config->get('shipping_pochta_kind_' . $kind)) {
+			if (($selection === null || $selection === $kind) && $this->config->get('shipping_pochta_kind_' . $kind)) {
 				yield [$kind, $objects, $to, []];
 			}
 		}
 
-		if (!$this->config->get('shipping_pochta_pickup') || !$this->config->get('shipping_pochta_kind_parcel')) {
+		if (($selection !== null && !str_starts_with($selection, 'pickup')) || !$this->config->get('shipping_pochta_pickup') || !$this->config->get('shipping_pochta_kind_parcel')) {
 			return;
 		}
 
@@ -140,7 +140,7 @@ class Pochta extends \Opencart\System\Engine\Model {
 		}
 
 		$key = 'ocn_pochta.offices.' . $to;
-		$cached = $this->cache->get($key);
+		$cached = $selection === null ? $this->cache->get($key) : [];
 
 		if (isset($cached['points'])) {
 			$points = $cached['points'];
@@ -155,7 +155,9 @@ class Pochta extends \Opencart\System\Engine\Model {
 		}
 
 		foreach ($points as $point) {
-			yield ['pickup' . $point['postcode'], $kinds['parcel'], $point['postcode'], $point];
+			if ($selection === null || $selection === 'pickup' . $point['postcode']) {
+				yield ['pickup' . $point['postcode'], $kinds['parcel'], $point['postcode'], $point];
+			}
 		}
 	}
 

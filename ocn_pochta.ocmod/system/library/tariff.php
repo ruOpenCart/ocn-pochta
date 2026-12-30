@@ -68,7 +68,7 @@ class Tariff {
 	 *
 	 * @return ?array{price: float, min: int, max: int} price in rubles with VAT; null on error
 	 */
-	public function calculate(int $object, string $from, string $to, int $weight, array $size = [], int $declared = 0): ?array {
+	public function calculate(int $object, string $from, string $to, int $weight, array $size = [], int $declared = 0, bool $fresh = false): ?array {
 		$query = [
 			'json'   => '',
 			'object' => $object,
@@ -88,7 +88,11 @@ class Tariff {
 
 		$key = 'ocn_pochta.tariff.' . md5(json_encode($query));
 
-		$cached = $this->cache->get($key);
+		if ($fresh) {
+			$this->cache->delete($key);
+		}
+
+		$cached = $fresh ? [] : $this->cache->get($key);
 
 		if (isset($cached['data']) && is_array($cached['data'])) {
 			return $cached['data'];

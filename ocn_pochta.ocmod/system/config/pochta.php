@@ -3,6 +3,22 @@
 // Read by admin/controller/shipping/pochta.php, catalog/model/shipping/pochta.php and by
 // ocn/re/build.php, which writes the settings into the install SQL of the Russian Edition.
 
+foreach ([
+	'save' => ['controller/checkout/shipping_method.save/before', 'save'],
+	'confirm' => ['controller/checkout/confirm/before', 'confirm'],
+	'ajax' => ['controller/checkout/confirm.confirm/before', 'confirm'],
+	'warning' => ['view/checkout/confirm/after', 'warning']
+] as $event_key => [$event_trigger, $event_method]) {
+	$_['ocn_pochta_events'][] = [
+		'code' => 'ocn_pochta_' . $event_key,
+		'description' => 'Validate selected Russian Post rates and post offices during checkout.',
+		'trigger' => 'catalog/' . $event_trigger,
+		'action' => 'extension/ocn_pochta/shipping/pochta.' . $event_method,
+		'status' => 1,
+		'sort_order' => 0
+	];
+}
+
 // Objects of the public tariff calculator of Russian Post (tariff.pochta.ru): without and with a
 // declared value. parcel: Посылка; first: Посылка 1 класса; ems: EMS (by courier to the door);
 // online: Посылка онлайн, for the shops with a contract of Russian Post.

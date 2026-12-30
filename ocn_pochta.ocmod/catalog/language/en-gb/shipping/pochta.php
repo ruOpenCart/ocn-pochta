@@ -1,4 +1,6 @@
 <?php
+$_['error_changed'] = 'The Russian Post rate or office changed or is unavailable. Please select shipping again.';
+
 $_['text_pickup'] = 'Poste restante at office %s, %s';
 
 // Heading

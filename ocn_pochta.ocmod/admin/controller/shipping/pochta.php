@@ -30,6 +30,7 @@ class Pochta extends \Opencart\System\Engine\Controller {
 		if ($this->user->hasPermission('modify', self::ROUTE)) {
 			$this->load->model('extension/ocn_pochta/kit/setup');
 			$this->model_extension_ocn_pochta_kit_setup->ensure();
+			$this->ensureEvents();
 		}
 
 		$this->document->setTitle($this->language->get('heading_title'));
@@ -195,6 +196,7 @@ class Pochta extends \Opencart\System\Engine\Controller {
 
 		$this->load->model('extension/ocn_pochta/kit/setup');
 		$this->model_extension_ocn_pochta_kit_setup->install();
+		$this->ensureEvents();
 		$this->load->model('extension/ocn_pochta/shipping/shipment');
 		$this->model_extension_ocn_pochta_shipping_shipment->ensure();
 		$this->load->model('setting/setting');
@@ -215,10 +217,25 @@ class Pochta extends \Opencart\System\Engine\Controller {
 		return $_;
 	}
 
+	private function ensureEvents(): void {
+		$this->load->model('setting/event');
+
+		foreach ($this->getPackageConfig()['ocn_pochta_events'] as $event) {
+			if (!$this->model_setting_event->getEventByCode($event['code'])) {
+				$this->model_setting_event->addEvent($event);
+			}
+		}
+	}
+
 	public function uninstall(): void {
 		if ($this->user->hasPermission('modify', 'extension/shipping')) {
 			$this->load->model('extension/ocn_pochta/kit/setup');
 			$this->model_extension_ocn_pochta_kit_setup->uninstall();
+			$this->load->model('setting/event');
+
+			foreach ($this->getPackageConfig()['ocn_pochta_events'] as $event) {
+				$this->model_setting_event->deleteEventByCode($event['code']);
+			}
 		}
 	}
 

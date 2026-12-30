@@ -100,7 +100,7 @@
 | `shipping_pochta_length`, `_width`, `_height` | размер посылки, см | 20, 15, 10 |
 | `shipping_pochta_tax_class_id`, `shipping_pochta_geo_zone_id`, `shipping_pochta_sort_order` | как у других способов доставки | 0, 0, 2 |
 
-Значения по умолчанию и объекты тарификатора лежат в `system/config/pochta.php`: их ставит метод `install` и сборка `ocn/re/build.php` в установочные SQL. Событий у расширения нет.
+Значения по умолчанию и объекты тарификатора лежат в `system/config/pochta.php`: их ставит метод `install` и сборка `ocn/re/build.php` в установочные SQL. Четыре события проверяют выбранный тариф и отделение без кеша при сохранении способа и перед подтверждением, выводят предупреждение при изменениях. После обновления с 1.0.1 откройте настройки модуля с правом изменения до возобновления продаж. Это добавит недостающие события без повторной установки. Перед откатом на версию без обработчиков отключите события ocn_pochta_save, ocn_pochta_confirm, ocn_pochta_ajax, ocn_pochta_warning.
 
 ## Отправка по договору
 
@@ -135,6 +135,7 @@ ocn_pochta.ocmod/
   admin/controller/shipping/pochta.php
   admin/language/{ru-ru,en-gb}/shipping/pochta.php
   admin/view/template/shipping/pochta.twig
+  catalog/controller/shipping/pochta.php
   catalog/model/shipping/pochta.php
   catalog/language/{ru-ru,en-gb}/shipping/pochta.php
 ```

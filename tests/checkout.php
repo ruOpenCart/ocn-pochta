@@ -1,6 +1,8 @@
 <?php
 // php tests/checkout.php — simulate the checkout without network or a database.
 namespace Opencart\System\Engine {
+	class Controller extends Model {}
+
 	class Model {
 		public array $services = [];
 
@@ -13,6 +15,8 @@ namespace Opencart\System\Engine {
 namespace Opencart\System\Library {
 	class Cache {
 		public array $rows = [];
+
+		public function delete(string $key): void { unset($this->rows[$key]); }
 
 		public function get(string $key): mixed {
 			return $this->rows[$key] ?? [];
@@ -61,6 +65,7 @@ namespace Opencart\System\Library\Extension\OcnPochta {
 		public array $data = ['currency' => 'USD'];
 		public array $logs = [];
 		public float $weight = 0;
+		public function model(string $path): void {}
 		public function language(string $path): void {}
 		public function get(string $key): mixed { return $this->settings[$key] ?? $key; }
 		public function write(string $s): void { $this->logs[] = $s; }
@@ -148,5 +153,33 @@ namespace Opencart\System\Library\Extension\OcnPochta {
 	$model->services['cache']->rows['ocn_pochta.offices.123456'] = [];
 	$queue = [[0, false]];
 	check(count($quote()['quote']) === 3, 'office outage');
+	require __DIR__ . '/../ocn_pochta.ocmod/catalog/controller/shipping/pochta.php';
+	$events = new \Opencart\Catalog\Controller\Extension\OcnPochta\Shipping\Pochta();
+	$code = 'pochta.pickup123457';
+	$events->services = $model->services + [
+		'request' => (object)['post' => ['shipping_method' => $code]],
+		'model_extension_ocn_pochta_shipping_pochta' => $model
+	];
+	$shop->settings['shipping_pochta_status'] = 1;
+	$shop->data['shipping_address'] = ['iso_code_2' => 'RU', 'postcode' => '123456'];
+	$shop->data['shipping_methods']['pochta']['quote'] = $rows;
+	$route = 'checkout/shipping_method.save';
+	$args = [];
+	$queue = [[200, $origin], [200, [$other]], [200, ['paynds' => 12345]]];
+	$events->save($route, $args);
+	check(!$queue && $route === 'checkout/shipping_method.save', 'save fresh');
+	$shop->data['shipping_method'] = $rows['pickup123457'];
+	$shop->data['payment_method'] = ['code' => 'test'];
+	$queue = [[200, $origin], [200, [$other + ['is-closed' => true]]]];
+	$events->confirm($route, $args);
+	check(!isset($shop->data['payment_method']) && !isset($shop->data['shipping_method']), 'closed before confirm');
+	$shop->data['shipping_methods']['pochta']['quote'] = $rows;
+	$queue = [[200, $origin], [200, [$other]], [200, ['paynds' => 20000]]];
+	$events->save($route, $args);
+	check(str_ends_with($route, '.error') && !isset($shop->data['shipping_methods']['pochta']), 'stale price');
+	$shop->data['shipping_method'] = $rows['parcel'];
+	$queue = [[0, false]];
+	$events->confirm($route, $args);
+	check(!isset($shop->data['shipping_method']), 'network error before confirmation');
 	echo "Checkout passed.\n";
 }
