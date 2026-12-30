@@ -76,7 +76,7 @@ namespace Opencart\System\Library\Extension\OcnPochta {
 	$model = new Shipment();
 	$model->config = $model->db = new Storage();
 	$api = new Fake();
-	$order = ['order_id' => 5, 'order_status_id' => 1, 'store_id' => 0, 'telephone' => '',
+	$order = ['order_id' => 5, 'order_status_id' => 1, 'payment_method' => ['code' => 'prepaid.test'], 'store_id' => 0, 'telephone' => '',
 		'shipping_firstname' => 'Test', 'shipping_lastname' => 'Fixture', 'shipping_iso_code_2' => 'RU',
 		'shipping_postcode' => '123456', 'shipping_method' => ['code' => 'pochta.parcel',
 			'pochta' => ['to' => '123456', 'from' => '101000', 'declared' => 10000,
@@ -87,6 +87,10 @@ namespace Opencart\System\Library\Extension\OcnPochta {
 	$row = ['id' => 22, 'order-num' => 'fixture-5', 'barcode' => '00000000000000'];
 
 	denied(fn() => $model->run($api, ['store_id' => 2] + $order, 'create'));
+	foreach (['cod.cod', 'cod', ''] as $method) {
+		denied(fn() => $model->run($api, ['payment_method' => ['code' => $method]] + $order, 'create'));
+	}
+	check(!$api->calls);
 	$api->queue = [[], $address, false];
 	denied(fn() => $run('create'));
 	check(!$model->db->row);

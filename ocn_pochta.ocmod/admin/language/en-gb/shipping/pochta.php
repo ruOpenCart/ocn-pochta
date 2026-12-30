@@ -1,12 +1,12 @@
 <?php
 $_['text_shipments'] = 'Russian Post dispatch';
-$_['text_shipment_help'] = 'Main store only, for orders with saved parcel details. Verify contents, address, weight, value and permission to share data. Set OCN_POCHTA_TOKEN, OCN_POCHTA_KEY and a unique OCN_POCHTA_PREFIX on the server.';
+$_['text_shipment_help'] = 'Prepaid orders only. Cash on delivery is blocked. Main store only, for orders with saved parcel details. Verify contents, address, weight, value and permission to share data. Set OCN_POCHTA_TOKEN, OCN_POCHTA_KEY and a unique OCN_POCHTA_PREFIX on the server.';
 $_['entry_order_id'] = 'OpenCart order ID';
 $_['button_register'] = 'Register shipment';
 $_['button_track'] = 'Refresh status';
 $_['button_pdf'] = 'PDF label';
 $_['button_cancel_shipment'] = 'Cancel before batching';
-$_['confirm_registration'] = 'Recipient, address and parcel details will be sent to Russian Post. I tested this on a staging store and understand the consequences. Register shipment for order #';
+$_['confirm_registration'] = 'Payment has been received. No cash on delivery will be collected. Recipient, address and parcel details will be sent to Russian Post. I tested this on a staging store and understand the consequences. Register shipment for order #';
 $_['confirm_cancellation'] = 'The draft will be removed and its label may become invalid. I have an independent backup, tested this on a staging store and understand the consequences. Cancel shipment for order #';
 $_['text_cancelled'] = 'Shipment cancelled.';
 $_['text_batch'] = 'In batch.';

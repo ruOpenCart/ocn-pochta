@@ -95,6 +95,12 @@ class Shipment extends \Opencart\System\Engine\Model {
 		$row = $this->db->query("SELECT * FROM $table WHERE id = $id")->row;
 
 		if ($action === 'create') {
+			$payment = $order['payment_method']['code'] ?? '';
+
+			if (!is_string($payment) || !trim($payment) || explode('.', strtolower(trim($payment)))[0] === 'cod') {
+				throw new \RuntimeException('payment');
+			}
+
 			$prefix = (string)getenv('OCN_POCHTA_PREFIX');
 
 			if ($row || !preg_match('/^[A-Za-z0-9]{1,12}$/D', $prefix)) {
