@@ -41,7 +41,7 @@ namespace Opencart\System\Library\Extension\OcnPochta {
 	function curl_exec(\CurlHandle $curl): string|false {
 		global $queue, $calls, $status;
 
-		parse_str(parse_url(\curl_getinfo($curl, CURLINFO_EFFECTIVE_URL), PHP_URL_QUERY), $params);
+		parse_str((string)parse_url(\curl_getinfo($curl, CURLINFO_EFFECTIVE_URL), PHP_URL_QUERY), $params);
 		$calls[] = $params;
 		[$status, $body] = array_shift($queue) ?? [200, ['paynds' => 12345]];
 
