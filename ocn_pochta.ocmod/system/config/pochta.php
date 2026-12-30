@@ -20,6 +20,7 @@ $_['ocn_pochta_kinds'] = [
 // markup_percent, markup_fixed: added to the price of Russian Post; free_total: subtotal from
 // which delivery is free, 0 for never.
 $_['ocn_pochta_settings'] = [
+	'shipping_pochta_pickup'         => '0',
 	'shipping_pochta_status'         => '0',
 	'shipping_pochta_sort_order'     => '2',
 	'shipping_pochta_tax_class_id'   => '0',

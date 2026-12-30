@@ -93,6 +93,7 @@ $requiredFiles = [
 	'catalog/language/ru-ru/shipping/pochta.php',
 	'catalog/model/shipping/pochta.php',
 	'system/config/pochta.php',
+	'system/library/otpravka.php',
 	'system/library/tariff.php'
 ];
 

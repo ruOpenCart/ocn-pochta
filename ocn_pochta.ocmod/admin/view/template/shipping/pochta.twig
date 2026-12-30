@@ -61,6 +61,14 @@
                 </div>
               </div>
               <div class="row mb-3">
+                <label for="input-pickup" class="col-sm-2 col-form-label">{{ entry_pickup }}</label>
+                <div class="col-sm-10">
+                  <input type="hidden" name="shipping_pochta_pickup" value="0"/>
+                  <input type="checkbox" name="shipping_pochta_pickup" value="1" id="input-pickup" class="form-check-input"{% if shipping_pochta_pickup %} checked{% endif %}/>
+                  <div class="form-text">{{ help_pickup }}</div>
+                </div>
+              </div>
+              <div class="row mb-3">
                 <label for="input-declared" class="col-sm-2 col-form-label">{{ entry_declared }}</label>
                 <div class="col-sm-10">
                   <div class="form-check form-switch form-switch-lg">

@@ -1,4 +1,6 @@
 <?php
+$_['text_pickup'] = 'Poste restante at office %s, %s';
+
 // Heading
 $_['heading_title']  = 'Russian Post';
 

@@ -30,6 +30,7 @@ namespace Opencart\System\Library\Extension\OcnPochta {
 
 	define('DB_PREFIX', 'test_');
 	require __DIR__ . '/../ocn_pochta.ocmod/system/library/tariff.php';
+	require __DIR__ . '/../ocn_pochta.ocmod/system/library/otpravka.php';
 	require __DIR__ . '/../ocn_pochta.ocmod/system/config/pochta.php';
 	require __DIR__ . '/../ocn_pochta.ocmod/catalog/model/shipping/pochta.php';
 
@@ -121,5 +122,31 @@ namespace Opencart\System\Library\Extension\OcnPochta {
 	$shop->settings['config_currency'] = $shop->data['currency'] = 'RUB';
 	$shop->rates['RUB'] = 1;
 	check($quote()['quote']['parcel']['cost'] === 124.0 && end($calls)['sumoc'] === '1000', 'RUB subtotal');
+	putenv('OCN_POCHTA_TOKEN=fixture');
+	putenv('OCN_POCHTA_KEY=fixture');
+	$shop->settings['shipping_pochta_pickup'] = 1;
+	$shop->settings['text_pickup'] = 'Office %s, %s';
+	$origin = ['type-code' => 'ГОПС', 'postal-code' => '123456', 'region' => 'A', 'settlement' => 'B',
+		'latitude' => 50, 'longitude' => 37, 'address-source' => 'Office 1'];
+	$other = array_replace($origin, ['postal-code' => '123457', 'address-source' => 'Office 2']);
+	$queue = [[200, $origin], [200, [
+		array_replace($other, ['postal-code' => '123458', 'is-closed' => true]),
+		array_replace($other, ['postal-code' => '123459', 'is-temporary-closed' => true]),
+		array_replace($other, ['postal-code' => '123460', 'is-private-category' => true]),
+		array_replace($other, ['postal-code' => '123461', 'type-code' => 'ПВЗ']),
+		array_replace($other, ['postal-code' => '123462', 'settlement' => 'C']),
+		array_replace($other, ['postal-code' => '123463', 'address-source' => '<b>']),
+		$other, $other
+	]]];
+	$rows = $quote()['quote'];
+	check(count($rows) === 5 && $rows['pickup123457']['name'] === 'Office 123457, Office 2', 'office selection');
+	check(end($calls)['to'] === '123457', 'destination tariff');
+	$api = new Otpravka();
+	$point = $rows['pickup123457']['pochta']['point'];
+	$queue = [[200, $other], [200, $origin], [200, $other + ['is-closed' => true]]];
+	check($api->verify($point) && !$api->verify($point) && !$api->verify($point), 'stale office');
+	$model->services['cache']->rows['ocn_pochta.offices.123456'] = [];
+	$queue = [[0, false]];
+	check(count($quote()['quote']) === 3, 'office outage');
 	echo "Checkout passed.\n";
 }

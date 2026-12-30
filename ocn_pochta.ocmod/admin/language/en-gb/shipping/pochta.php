@@ -1,4 +1,7 @@
 <?php
+$_['entry_pickup'] = 'Post office selection';
+$_['help_pickup'] = 'Poste restante parcels. Requires a contract, directory access and server variables OCN_POCHTA_TOKEN and OCN_POCHTA_KEY. The postcode is sent to the directory.';
+
 // Heading
 $_['heading_title']        = 'OCN: Russian Post';
 

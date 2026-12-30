@@ -122,7 +122,7 @@ class Pochta extends \Opencart\System\Engine\Controller {
 			$setting[$key] = trim((string)($post[$key] ?? ''));
 		}
 
-		foreach (array_merge(['status', 'declared', 'period'], array_map(fn(string $kind): string => 'kind_' . $kind, array_keys($config['ocn_pochta_kinds']))) as $key) {
+		foreach (array_merge(['status', 'declared', 'period', 'pickup'], array_map(fn(string $kind): string => 'kind_' . $kind, array_keys($config['ocn_pochta_kinds']))) as $key) {
 			$setting['shipping_pochta_' . $key] = !empty($post['shipping_pochta_' . $key]) ? '1' : '0';
 		}
 

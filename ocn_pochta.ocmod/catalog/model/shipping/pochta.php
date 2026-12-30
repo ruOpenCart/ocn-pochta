@@ -75,14 +75,11 @@ class Pochta extends \Opencart\System\Engine\Model {
 
 		$tax_class_id = (int)$this->config->get('shipping_pochta_tax_class_id');
 
-		foreach ($kinds as $kind => $objects) {
-			if (!$this->config->get('shipping_pochta_kind_' . $kind)) {
-				continue;
-			}
+		foreach ($this->destinations($kinds, $to) as [$kind, $objects, $destination, $point]) {
 
 			$object = $declared > 0 ? $objects['declared'] : $objects['plain'];
 
-			$result = $tariff->calculate($object, $from, $to, $package['weight'], [$package['length'], $package['width'], $package['height']], $declared > 0 ? $declared : 0);
+			$result = $tariff->calculate($object, $from, $destination, $package['weight'], [$package['length'], $package['width'], $package['height']], $declared > 0 ? $declared : 0);
 
 			if ($result === null) {
 				// A kind the calculator refuses for this parcel (too heavy, no such delivery to the
@@ -97,7 +94,7 @@ class Pochta extends \Opencart\System\Engine\Model {
 				continue;
 			}
 
-			$name = $this->language->get('text_' . $kind);
+			$name = $point ? sprintf($this->language->get('text_pickup'), $destination, $point['address-source']) : $this->language->get('text_' . $kind);
 
 			if ($this->config->get('shipping_pochta_period') && $result['max'] > 0) {
 				$period = $result['min'] && $result['min'] != $result['max'] ? $result['min'] . '–' . $result['max'] : (string)$result['max'];
@@ -113,6 +110,7 @@ class Pochta extends \Opencart\System\Engine\Model {
 
 			$method['quote'][$kind] = [
 				'code'         => 'pochta.' . $kind,
+				'pochta'       => ['from' => $from, 'to' => $to, 'package' => $package, 'declared' => $declared, 'point' => $point],
 				'name'         => $name,
 				'cost'         => $cost,
 				'tax_class_id' => $tax_class_id,
@@ -121,6 +119,44 @@ class Pochta extends \Opencart\System\Engine\Model {
 		}
 
 		return $method['quote'] ? $method : [];
+	}
+
+	// Resolve extra offices only after ordinary quotes, so directory failures never hide them.
+	private function destinations(array $kinds, string $to): \Generator {
+		foreach ($kinds as $kind => $objects) {
+			if ($this->config->get('shipping_pochta_kind_' . $kind)) {
+				yield [$kind, $objects, $to, []];
+			}
+		}
+
+		if (!$this->config->get('shipping_pochta_pickup') || !$this->config->get('shipping_pochta_kind_parcel')) {
+			return;
+		}
+
+		$api = new \Opencart\System\Library\Extension\OcnPochta\Otpravka();
+
+		if (!$api->configured()) {
+			return;
+		}
+
+		$key = 'ocn_pochta.offices.' . $to;
+		$cached = $this->cache->get($key);
+
+		if (isset($cached['points'])) {
+			$points = $cached['points'];
+		} else {
+			try {
+				$points = $api->offices($to);
+			} catch (\RuntimeException $e) {
+				$points = [];
+			}
+
+			$this->cache->set($key, ['points' => $points], $points ? 600 : 60);
+		}
+
+		foreach ($points as $point) {
+			yield ['pickup' . $point['postcode'], $kinds['parcel'], $point['postcode'], $point];
+		}
 	}
 
 	/**
