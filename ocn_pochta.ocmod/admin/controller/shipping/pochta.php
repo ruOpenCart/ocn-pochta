@@ -65,6 +65,7 @@ class Pochta extends \Opencart\System\Engine\Controller {
 		}
 
 		$data['kinds'] = [];
+		$data['point_products'] = \Opencart\System\Library\Extension\OcnPochta\Otpravka::POINT_PRODUCTS;
 
 		foreach (array_keys($config['ocn_pochta_kinds']) as $kind) {
 			$data['kinds'][] = [
@@ -126,6 +127,12 @@ class Pochta extends \Opencart\System\Engine\Controller {
 
 		foreach (array_merge(['status', 'declared', 'period', 'pickup'], array_map(fn(string $kind): string => 'kind_' . $kind, array_keys($config['ocn_pochta_kinds']))) as $key) {
 			$setting['shipping_pochta_' . $key] = !empty($post['shipping_pochta_' . $key]) ? '1' : '0';
+		}
+
+		foreach (['pvz', 'locker'] as $kind) {
+			if (!in_array($setting['shipping_pochta_' . $kind], \Opencart\System\Library\Extension\OcnPochta\Otpravka::POINT_PRODUCTS, true)) {
+				$setting['shipping_pochta_' . $kind] = '';
+			}
 		}
 
 		foreach (['sort_order', 'tax_class_id', 'geo_zone_id'] as $key) {

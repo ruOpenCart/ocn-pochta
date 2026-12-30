@@ -1,4 +1,9 @@
 <?php
+$_['entry_pvz'] = 'Partner pickup points';
+$_['entry_locker'] = 'Parcel lockers';
+$_['text_points_disabled'] = 'Do not offer';
+$_['text_delivery_plus'] = 'Delivery Plus';
+$_['help_points'] = 'Select the contracted product for each point type. Directory and rate access, OCN_POCHTA_TOKEN and OCN_POCHTA_KEY are required. Registration needs prepayment and the recipient phone number. Unavailable rates are hidden.';
 $_['text_shipments'] = 'Russian Post dispatch';
 $_['text_shipment_help'] = 'Prepaid orders only. Cash on delivery is blocked. Main store only, for orders with saved parcel details. Verify contents, address, weight, value and permission to share data. Set OCN_POCHTA_TOKEN, OCN_POCHTA_KEY and a unique OCN_POCHTA_PREFIX on the server.';
 $_['entry_order_id'] = 'OpenCart order ID';

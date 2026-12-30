@@ -1,5 +1,7 @@
 <?php
 namespace Opencart\Catalog\Model\Extension\OcnPochta\Shipping;
+
+use Opencart\System\Library\Extension\OcnPochta\Otpravka;
 /**
  * Class Pochta
  *
@@ -75,26 +77,39 @@ class Pochta extends \Opencart\System\Engine\Model {
 
 		$tax_class_id = (int)$this->config->get('shipping_pochta_tax_class_id');
 
-		foreach ($this->destinations($kinds, $to, $selection) as [$kind, $objects, $destination, $point]) {
-
-			$object = $declared > 0 ? $objects['declared'] : $objects['plain'];
-
-			$result = $tariff->calculate($object, $from, $destination, $package['weight'], [$package['length'], $package['width'], $package['height']], $declared, $selection !== null);
-
-			if ($result === null) {
-				// A kind the calculator refuses for this parcel (too heavy, no such delivery to the
-				// postal code) is left out. No answer goes to the log, and the other kinds are not
-				// asked: the buyer would wait for each of them.
-				if ($tariff->getErrorCode() == 'connection') {
-					$this->log->write('Russian Post: tariff service unavailable');
-
-					break;
+		$api = new Otpravka();
+		$publicDown = $contractDown = false;
+		foreach ($this->destinations($kinds, $to, $selection, $api) as [$kind, $objects, $destination, $point]) {
+			$meta = ['from' => $from, 'to' => $to, 'package' => $package, 'declared' => $declared, 'point' => $point];
+			if (isset($point['kind'])) {
+				if ($contractDown) {
+					continue;
 				}
-
+				$product = $objects['product'];
+				try {
+					$result = $api->pointRate($product, $from, $destination, $package, $declared);
+				} catch (\RuntimeException $e) {
+					$contractDown = true;
+					$this->log->write('Russian Post: contract tariff unavailable');
+					continue;
+				}
+				$meta['product'] = $product;
+				$meta['rate_kopecks'] = (int)round(($result['price'] ?? 0) * 100);
+			} else {
+				if ($publicDown) {
+					continue;
+				}
+				$object = $declared > 0 ? $objects['declared'] : $objects['plain'];
+				$result = $tariff->calculate($object, $from, $destination, $package['weight'], [$package['length'], $package['width'], $package['height']], $declared, $selection !== null);
+				if ($result === null && $tariff->getErrorCode() === 'connection') {
+					$publicDown = true;
+					$this->log->write('Russian Post: tariff service unavailable');
+				}
+			}
+			if ($result === null) {
 				continue;
 			}
-
-			$name = $point ? sprintf($this->language->get('text_pickup'), $destination, $point['address-source']) : $this->language->get('text_' . $kind);
+			$name = $point ? sprintf($this->language->get('text_' . ($point['kind'] ?? 'pickup')), $destination, $point['address-source']) : $this->language->get('text_' . $kind);
 
 			if ($this->config->get('shipping_pochta_period') && $result['max'] > 0) {
 				$period = $result['min'] && $result['min'] != $result['max'] ? $result['min'] . '–' . $result['max'] : (string)$result['max'];
@@ -110,7 +125,7 @@ class Pochta extends \Opencart\System\Engine\Model {
 
 			$method['quote'][$kind] = [
 				'code'         => 'pochta.' . $kind,
-				'pochta'       => ['from' => $from, 'to' => $to, 'package' => $package, 'declared' => $declared, 'point' => $point],
+				'pochta'       => $meta,
 				'name'         => $name,
 				'cost'         => $cost,
 				'tax_class_id' => $tax_class_id,
@@ -122,31 +137,36 @@ class Pochta extends \Opencart\System\Engine\Model {
 	}
 
 	// Resolve extra offices only after ordinary quotes, so directory failures never hide them.
-	private function destinations(array $kinds, string $to, ?string $selection): \Generator {
+	private function destinations(array $kinds, string $to, ?string $selection, Otpravka $api): \Generator {
 		foreach ($kinds as $kind => $objects) {
 			if (($selection === null || $selection === $kind) && $this->config->get('shipping_pochta_kind_' . $kind)) {
 				yield [$kind, $objects, $to, []];
 			}
 		}
 
-		if (($selection !== null && !str_starts_with($selection, 'pickup')) || !$this->config->get('shipping_pochta_pickup') || !$this->config->get('shipping_pochta_kind_parcel')) {
+		$enabled = [];
+		if ($this->config->get('shipping_pochta_pickup') && $this->config->get('shipping_pochta_kind_parcel')) {
+			$enabled['pickup'] = $kinds['parcel'];
+		}
+		foreach (['pvz', 'locker'] as $kind) {
+			$product = $this->config->get('shipping_pochta_' . $kind);
+			if (in_array($product, Otpravka::POINT_PRODUCTS, true)) {
+				$enabled[$kind] = ['product' => $product];
+			}
+		}
+		if (!$enabled || !$api->configured() || ($selection !== null && !preg_match('/^(pickup|pvz|locker)[0-9]{6}$/D', $selection))) {
 			return;
 		}
 
-		$api = new \Opencart\System\Library\Extension\OcnPochta\Otpravka();
-
-		if (!$api->configured()) {
-			return;
-		}
-
-		$key = 'ocn_pochta.offices.' . $to;
+		$partners = isset($enabled['pvz']) || isset($enabled['locker']);
+		$key = ($partners ? 'ocn_pochta.points.' : 'ocn_pochta.offices.') . $to;
 		$cached = $selection === null ? $this->cache->get($key) : [];
 
 		if (isset($cached['points'])) {
 			$points = $cached['points'];
 		} else {
 			try {
-				$points = $api->offices($to);
+				$points = $api->offices($to, $partners);
 			} catch (\RuntimeException $e) {
 				$points = [];
 			}
@@ -155,8 +175,10 @@ class Pochta extends \Opencart\System\Engine\Model {
 		}
 
 		foreach ($points as $point) {
-			if ($selection === null || $selection === 'pickup' . $point['postcode']) {
-				yield ['pickup' . $point['postcode'], $kinds['parcel'], $point['postcode'], $point];
+			$type = $point['kind'] ?? 'pickup';
+			$code = $type . $point['postcode'];
+			if (isset($enabled[$type]) && ($selection === null || $selection === $code)) {
+				yield [$code, $enabled[$type], $point['postcode'], $point];
 			}
 		}
 	}

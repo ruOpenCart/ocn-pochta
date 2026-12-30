@@ -1,4 +1,6 @@
 <?php
+$_['text_pvz'] = 'Russian Post partner pickup point %s, %s';
+$_['text_locker'] = 'Russian Post parcel locker %s, %s';
 $_['error_changed'] = 'The Russian Post rate or office changed or is unavailable. Please select shipping again.';
 
 $_['text_pickup'] = 'Poste restante at office %s, %s';

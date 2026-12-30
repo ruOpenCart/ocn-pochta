@@ -181,5 +181,35 @@ namespace Opencart\System\Library\Extension\OcnPochta {
 	$queue = [[0, false]];
 	$events->confirm($route, $args);
 	check(!isset($shop->data['shipping_method']), 'network error before confirmation');
+	$shop->settings['shipping_pochta_pvz'] = 'ONLINE_PARCEL';
+	$shop->settings['shipping_pochta_locker'] = 'DELIVERY_PLUS';
+	$shop->settings['text_pvz'] = 'Partner %s, %s';
+	$shop->settings['text_locker'] = 'Locker %s, %s';
+	$pvz = ['type-code' => 'ПВЗ', 'postal-code' => '123458'] + $other;
+	$locker = ['type-code' => 'ПОЧТОМАТ', 'postal-code' => '123459'] + $other;
+	$rate = ['total-rate' => 10001, 'total-vat' => 2000, 'delivery-time' => ['min-days' => 1, 'max-days' => 3]];
+	$selected = fn($name) => $model->getQuote($shop->data['shipping_address'], $name)['quote'][$name] ?? [];
+	foreach (['pvz123458' => $pvz, 'locker123459' => $locker] as $kind => $office) {
+		$directory = [[200, $origin], [200, [$pvz, $locker]]];
+		$queue = [...$directory, [200, $rate]];
+		$item = $selected($kind);
+		check(!$queue && $item['cost'] === 121.0 && $item['pochta']['rate_kopecks'] === 12001, 'contract price and VAT');
+		check($item['pochta']['point']['postcode'] === $office['postal-code'] && $calls[count($calls)-2]['filter-by-office-type'] === 'false', 'partner directory');
+		foreach ([[0, false], [422, []], [200, []], [200, ['total-vat' => -1] + $rate], [200, ['total-rate' => 0] + $rate]] as $bad) {
+			$queue = [...$directory, $bad];
+			check(!$selected($kind) && !$queue, 'no public fallback for a rejected partner tariff');
+		}
+		$shop->data['shipping_method'] = $item;
+		$queue = [...$directory, [200, ['total-rate' => 10002] + $rate]];
+		$events->confirm($route, $args);
+		check(!isset($shop->data['shipping_method']), 'changed contract rate even within rounded ruble');
+		$queue = [[200, $origin], [200, [['is-closed' => true] + $office]]];
+		check(!$selected($kind) && !$queue, 'closed partner point');
+	}
+	$shop->settings['shipping_pochta_pvz'] = '';
+	$queue = [[200, $origin], [200, [$pvz, $locker]]];
+	check(!$selected('pvz123458') && !$queue, 'disabled partner option');
+	putenv('OCN_POCHTA_TOKEN');
+	check(!$selected('locker123459'), 'no credentials');
 	echo "Checkout passed.\n";
 }

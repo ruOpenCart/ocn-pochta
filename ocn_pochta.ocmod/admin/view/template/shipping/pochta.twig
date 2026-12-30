@@ -68,6 +68,20 @@
                   <div class="form-text">{{ help_pickup }}</div>
                 </div>
               </div>
+              {% for kind in ['pvz', 'locker'] %}
+                <div class="row mb-3">
+                  <label for="input-{{ kind }}" class="col-sm-2 col-form-label">{{ attribute(_context, 'entry_' ~ kind) }}</label>
+                  <div class="col-sm-10">
+                    <select name="shipping_pochta_{{ kind }}" id="input-{{ kind }}" class="form-select" aria-describedby="help-points">
+                      <option value="">{{ text_points_disabled }}</option>
+                      {% for product in point_products %}
+                        <option value="{{ product }}"{% if attribute(_context, 'shipping_pochta_' ~ kind) == product %} selected{% endif %}>{{ product == 'ONLINE_PARCEL' ? text_kind_online : text_delivery_plus }} ({{ product }})</option>
+                      {% endfor %}
+                    </select>
+                    {% if loop.last %}<div class="form-text" id="help-points">{{ help_points }}</div>{% endif %}
+                  </div>
+                </div>
+              {% endfor %}
               <div class="row mb-3">
                 <label for="input-declared" class="col-sm-2 col-form-label">{{ entry_declared }}</label>
                 <div class="col-sm-10">

@@ -37,6 +37,8 @@ $_['ocn_pochta_kinds'] = [
 // which delivery is free, 0 for never.
 $_['ocn_pochta_settings'] = [
 	'shipping_pochta_pickup'         => '0',
+	'shipping_pochta_pvz'            => '',
+	'shipping_pochta_locker'         => '',
 	'shipping_pochta_status'         => '0',
 	'shipping_pochta_sort_order'     => '2',
 	'shipping_pochta_tax_class_id'   => '0',

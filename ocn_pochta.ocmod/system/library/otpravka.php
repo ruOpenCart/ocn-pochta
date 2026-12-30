@@ -3,6 +3,8 @@ namespace Opencart\System\Library\Extension\OcnPochta;
 
 /** Contract API. The web server supplies credentials, never the browser. */
 class Otpravka {
+	public const POINT_PRODUCTS = ['ONLINE_PARCEL', 'DELIVERY_PLUS'];
+
 	public function configured(): bool {
 		foreach (['OCN_POCHTA_TOKEN', 'OCN_POCHTA_KEY'] as $key) {
 			if (!preg_match('/^[!-~]{1,2048}$/D', (string)getenv($key))) {
@@ -26,7 +28,7 @@ class Otpravka {
 			CURLOPT_SSL_VERIFYPEER => true,
 			CURLOPT_SSL_VERIFYHOST => 2,
 			CURLOPT_CONNECTTIMEOUT => 2,
-			CURLOPT_TIMEOUT => str_starts_with($path, '/postoffice/') ? 3 : 12,
+			CURLOPT_TIMEOUT => str_starts_with($path, '/postoffice/') || $path === '/1.0/tariff' ? 3 : 12,
 			CURLOPT_MAXFILESIZE => 8388608,
 			CURLOPT_HTTPHEADER => [
 				'Authorization: AccessToken ' . getenv('OCN_POCHTA_TOKEN'),
@@ -43,6 +45,10 @@ class Otpravka {
 		curl_setopt_array($curl, $options);
 		$data = curl_exec($curl);
 		$status = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+
+		if ($path === '/1.0/tariff' && in_array($status, [400, 422], true)) {
+			return [];
+		}
 
 		if ($status !== 200 || !is_string($data) || strlen($data) > 8388608) {
 			throw new \RuntimeException('service');
@@ -67,12 +73,20 @@ class Otpravka {
 			}
 		}
 
-		if (!in_array($row['type-code'] ?? '', ['ГОПС', 'СОПС', 'GOPS', 'SOPS'], true)
-			|| !preg_match('/^[1-9][0-9]{5}$/D', (string)($row['postal-code'] ?? ''))) {
+		$kind = match ($row['type-code'] ?? '') {
+			'ГОПС', 'СОПС', 'GOPS', 'SOPS' => 'pickup',
+			'ПВЗ', 'PVZ', 'DELIVERY_POINT' => 'pvz',
+			'АПС', 'APS', 'ПОЧТОМАТ', 'ПОЧТАМАТ', 'ПОСТАМАТ', 'PICKUP_POINT' => 'locker',
+			default => ''
+		};
+		if (!$kind || !is_string($row['postal-code'] ?? null) || !preg_match('/^[0-9]{6}$/D', $row['postal-code'])) {
 			return null;
 		}
 
-		$result = ['postcode' => (string)$row['postal-code']];
+		$result = ['postcode' => $row['postal-code']];
+		if ($kind !== 'pickup') {
+			$result['kind'] = $kind;
+		}
 
 		foreach (['address-source', 'region', 'settlement'] as $field) {
 			if (!is_string($row[$field] ?? null) || !trim($row[$field]) || preg_match('/[<>&"\x00-\x1F]/', $row[$field]) || mb_strlen($row[$field]) > 200) {
@@ -85,12 +99,12 @@ class Otpravka {
 		return $result;
 	}
 
-	public function offices(string $index): array {
+	public function offices(string $index, bool $partners = false): array {
 		if (!preg_match('/^[1-9][0-9]{5}$/D', $index)) {
 			return [];
 		}
 
-		$origin = $this->request('GET', '/postoffice/1.0/' . $index);
+		$origin = $this->request('GET', '/postoffice/1.0/' . $index . ($partners ? '?filter-by-office-type=false' : ''));
 		if (($origin['postal-code'] ?? '') !== $index) {
 			return [];
 		}
@@ -101,6 +115,10 @@ class Otpravka {
 
 		if (is_numeric($lat) && is_numeric($lon) && abs($lat) <= 90 && abs($lon) <= 180) {
 			$params = ['latitude' => $lat, 'longitude' => $lon, 'top' => 5, 'search-radius' => 5];
+			if ($partners) {
+				$params['top'] = 30;
+				$params['filter-by-office-type'] = 'false';
+			}
 
 			try {
 				$rows = array_merge($rows, $this->request('GET', '/postoffice/1.0/nearby?' . http_build_query($params)));
@@ -110,16 +128,18 @@ class Otpravka {
 		}
 
 		$points = [];
+		$remaining = ['pickup' => 3, 'pvz' => $partners ? 2 : 0, 'locker' => $partners ? 2 : 0];
 
 		foreach ($rows as $row) {
 			$office = is_array($row) ? $this->office($row) : null;
 
 			if ($office && $office['region'] === ($origin['region'] ?? '') && $office['settlement'] === ($origin['settlement'] ?? '')) {
-				$points[$office['postcode']] = $office;
-			}
-
-			if (count($points) >= 3) {
-				break;
+				$kind = $office['kind'] ?? 'pickup';
+				$key = $kind === 'pickup' ? $office['postcode'] : $kind . $office['postcode'];
+				if ($remaining[$kind] && !isset($points[$key])) {
+					$points[$key] = $office;
+					$remaining[$kind]--;
+				}
 			}
 		}
 
@@ -129,8 +149,44 @@ class Otpravka {
 	public function verify(array $point): bool {
 		$index = $point['postcode'] ?? '';
 
-		return is_string($index) && preg_match('/^[1-9][0-9]{5}$/D', $index)
-			&& $point === $this->office($this->request('GET', '/postoffice/1.0/' . $index));
+		if (!is_string($index) || !preg_match('/^[0-9]{6}$/D', $index)) {
+			return false;
+		}
+		$current = $this->office($this->request('GET', '/postoffice/1.0/' . $index . (isset($point['kind']) ? '?filter-by-office-type=false' : '')));
+		if (!$current) {
+			return false;
+		}
+		// JSON object key order can change in storage. Keep strict field and type checks.
+		ksort($current);
+		ksort($point);
+		return $point === $current;
+	}
+
+	// Partner quotes must come from the authenticated contract, never the public parcel rate.
+	public function pointRate(string $product, string $from, string $index, array $package, int $declared): ?array {
+		if (!in_array($product, self::POINT_PRODUCTS, true) || !preg_match('/^[0-9]{6}$/D', $index)) {
+			return null;
+		}
+		$body = [
+			'index-from' => $from, 'delivery-point-index' => $index,
+			'mail-type' => $product, 'mail-direct' => 643,
+			'mail-category' => $declared ? 'WITH_DECLARED_VALUE' : 'ORDINARY',
+			'mass' => $package['weight'],
+			'dimension' => array_intersect_key($package, array_flip(['length', 'width', 'height'])),
+			'inventory' => false, 'with-order-of-notice' => false, 'with-simple-notice' => false
+		];
+		if ($declared) {
+			$body['declared-value'] = $declared;
+		}
+		$reply = $this->request('POST', '/1.0/tariff', $body);
+		$rate = $reply['total-rate'] ?? null;
+		$vat = $reply['total-vat'] ?? null;
+		if (!empty($reply['errors']) || !is_int($rate) || $rate <= 0 || !is_int($vat) || $vat < 0 || $rate > PHP_INT_MAX - $vat) {
+			return null;
+		}
+		$days = $reply['delivery-time'] ?? [];
+		return ['price' => ($rate + $vat) / 100, 'min' => max(0, (int)($days['min-days'] ?? 0)),
+			'max' => max(0, (int)($days['max-days'] ?? 0))];
 	}
 
 	public function address(array $order): array {

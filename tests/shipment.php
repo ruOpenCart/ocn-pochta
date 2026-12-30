@@ -60,7 +60,7 @@ namespace Opencart\System\Library\Extension\OcnPochta {
 	class Storage {
 		public array $row = [];
 		public bool $race = false;
-		public function get(string $key): string { return '101000'; }
+		public function get(string $key): string { return $key === 'shipping_pochta_from' ? '101000' : 'ONLINE_PARCEL'; }
 		public function countAffected(): int { return $this->race ? 0 : 1; }
 		public function escape(string $s): string { return $s; }
 		public function query(string $sql): object {
@@ -118,6 +118,31 @@ namespace Opencart\System\Library\Extension\OcnPochta {
 	denied(fn() => $run('cancel'));
 	$api->queue = [['order-num' => 'other'] + $row];
 	denied(fn() => $run('label'));
+
+	foreach (['pvz' => 'ПВЗ', 'locker' => 'АПС'] as $kind => $type) {
+		$model->db = new Storage();
+		$location = ['region' => 'R', 'settlement' => 'T', 'address-source' => 'Office 2'];
+		$card = ['postal-code' => '123457', 'type-code' => $type] + $location;
+		$test = $order;
+		$test['shipping_method']['code'] = 'pochta.' . $kind . '123457';
+		$test['shipping_method']['pochta'] += ['point' => ['postcode' => '123457', 'kind' => $kind] + $location,
+			'product' => 'ONLINE_PARCEL', 'rate_kopecks' => 12000];
+		denied(fn() => $model->run($api, $test, 'create'));
+		$test['telephone'] = '70000000000';
+		$api->queue = [['type-code' => 'ГОПС'] + $card, $card, ['total-rate' => 11000, 'total-vat' => 2000]];
+		denied(fn() => $model->run($api, $test, 'create'));
+		denied(fn() => $model->run($api, $test, 'create'));
+		check(!$api->queue && !$model->db->row);
+		$api->queue = [$card, ['total-rate' => 10000, 'total-vat' => 2000],
+			['orders' => [['result-id' => 22, 'order-num' => 'fixture-5']]], $row];
+		check($model->run($api, $test, 'create')['remote_id'] === 22);
+		$tariff = $api->calls[count($api->calls)-3][2];
+		$payload = $api->calls[count($api->calls)-2][2][0];
+		check($tariff['declared-value'] === 10000 && $tariff['delivery-point-index'] === '123457');
+		check($payload['delivery-data']['delivery-point-index'] === '123457' && !isset($payload['index-to'])
+			&& $payload['mail-type'] === $tariff['mail-type'] && $payload['tel-address'] === 70000000000);
+		denied(fn() => $model->run($api, $test, 'create'));
+	}
 
 	$controller = new Pochta();
 	$controller->session = (object)['data' => ['user_token' => 'fixture']];

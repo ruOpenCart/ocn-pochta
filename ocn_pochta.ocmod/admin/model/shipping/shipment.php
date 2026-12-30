@@ -46,7 +46,22 @@ class Shipment extends \Opencart\System\Engine\Model {
 			}
 		}
 
-		if ($point) {
+		if (isset($point['kind'])) {
+			$kind = $point['kind'];
+			$type = $meta['product'] ?? '';
+			if (!in_array($kind, ['pvz', 'locker'], true) || !$phone
+				|| $method['code'] !== 'pochta.' . $kind . ($point['postcode'] ?? '')
+				|| !in_array($type, Otpravka::POINT_PRODUCTS, true)
+				|| $type !== $this->config->get('shipping_pochta_' . $kind)
+				|| !$api->verify($point)) {
+				throw new \RuntimeException('office');
+			}
+			$rate = $api->pointRate($type, $meta['from'], $point['postcode'], $parcel, $meta['declared']);
+			if (!$rate || (int)round($rate['price'] * 100) !== ($meta['rate_kopecks'] ?? null)) {
+				throw new \RuntimeException('tariff');
+			}
+			$address = ['delivery-data' => ['delivery-point-index' => $point['postcode']]];
+		} elseif ($point) {
 			if ($method['code'] !== 'pochta.pickup' . ($point['postcode'] ?? '') || !$api->verify($point)) {
 				throw new \RuntimeException('office');
 			}
